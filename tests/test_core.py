@@ -41,9 +41,10 @@ class EpisodeParsingTests(unittest.TestCase):
 
     def test_range_is_inclusive(self):
         self.assertEqual(parse_episode_spec("1-3"), [1, 2, 3])
+        self.assertEqual(parse_episode_spec("3-1"), [3, 2, 1])
 
     def test_invalid_ranges(self):
-        for value in ("0", "3-1", "1-", "a", "1-2-3", "1-501"):
+        for value in ("0", "1-", "a", "1-2-3", "1-501", "501-1"):
             with self.subTest(value=value):
                 with self.assertRaises(argparse.ArgumentTypeError):
                     parse_episode_spec(value)
