@@ -4,7 +4,7 @@ import argparse
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 from tkkgdownloader.cli import main, parse_episode_spec
 from tkkgdownloader.episodes import Episode
@@ -34,7 +34,7 @@ class EpisodeRangeTests(unittest.TestCase):
         self.assertEqual(len(parse_episode_spec("1-500")), 500)
         self.assertEqual(len(parse_episode_spec("500-1")), 500)
 
-    def test_spotisaver_processes_descending_range_sequentially(self):
+    def test_spotisaver_processes_ranges_sequentially_in_requested_order(self):
         catalog = {
             number: Episode(number, f"Episode {number}")
             for number in (1, 2, 3)
@@ -49,7 +49,6 @@ class EpisodeRangeTests(unittest.TestCase):
         }
 
         with (
-            patch.object(sys, "argv", ["tkkg", "3-1", "--provider", "spotisaver"]),
             patch("tkkgdownloader.cli.load_config", return_value={}),
             patch("tkkgdownloader.cli.resolve_settings", return_value=settings),
             patch("tkkgdownloader.cli.fetch_catalog", return_value=catalog),
@@ -57,13 +56,16 @@ class EpisodeRangeTests(unittest.TestCase):
             patch("builtins.print"),
         ):
             download.side_effect = lambda episode, *args, **kwargs: Path(f"{episode.number}.mp3")
-            result = main()
-
-        self.assertEqual(result, 0)
-        self.assertEqual(
-            [entry.args[0].number for entry in download.call_args_list],
-            [3, 2, 1],
-        )
+            for range_spec, expected_order in (("1-3", [1, 2, 3]), ("3-1", [3, 2, 1])):
+                with self.subTest(range_spec=range_spec):
+                    download.reset_mock()
+                    with patch.object(sys, "argv", ["tkkg", range_spec, "--provider", "spotisaver"]):
+                        result = main()
+                    self.assertEqual(result, 0)
+                    self.assertEqual(
+                        [entry.args[0].number for entry in download.call_args_list],
+                        expected_order,
+                    )
 
 
 if __name__ == "__main__":
