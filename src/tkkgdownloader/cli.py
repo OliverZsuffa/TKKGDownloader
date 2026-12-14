@@ -20,11 +20,12 @@ def parse_episode_spec(value: str) -> list[int]:
         if len(parts) != 2 or not all(part.strip().isdigit() for part in parts):
             raise argparse.ArgumentTypeError("Invalid range. Use the format 1-10.")
         start, end = (int(part.strip()) for part in parts)
-        if start < 1 or end < 1 or end < start:
-            raise argparse.ArgumentTypeError("The range must be positive and its end must not precede its start.")
-        if end - start > 499:
+        if start < 1 or end < 1:
+            raise argparse.ArgumentTypeError("Episode numbers in a range must be positive.")
+        if abs(end - start) > 499:
             raise argparse.ArgumentTypeError("A single run is limited to 500 episodes.")
-        return list(range(start, end + 1))
+        step = 1 if end >= start else -1
+        return list(range(start, end + step, step))
     if not value.isdigit() or int(value) < 1:
         raise argparse.ArgumentTypeError("Episode number must be a positive integer.")
     return [int(value)]
@@ -35,14 +36,14 @@ def build_parser() -> argparse.ArgumentParser:
         prog="tkkg",
         description="Download a TKKG episode as one MP3 file.",
     )
-    parser.add_argument("episodes", type=parse_episode_spec, help="Episode number or inclusive range, e.g. 1 or 1-10")
+    parser.add_argument("episodes", type=parse_episode_spec, help="Episode number or inclusive range in either direction, e.g. 1, 1-10, or 10-1")
     parser.add_argument("--output-dir", type=Path, default=None, help="Output directory (default: ./output)")
     parser.add_argument("--overwrite", action="store_true", help="Replace existing output files.")
     parser.add_argument(
         "--provider",
         choices=("yt-dlp", "spotisaver"),
         default=None,
-        help="Audio provider (default: yt-dlp). Spotisaver processes exactly one episode per run.",
+        help="Audio provider (default: yt-dlp). Spotisaver processes selected episodes sequentially.",
     )
     parser.add_argument("--config", type=Path, help="Use an alternative TOML configuration file.")
     parser.add_argument("--show-browser", action="store_true", default=None, help="Show the Spotisaver Chromium window for this run.")
@@ -76,13 +77,6 @@ def main() -> int:
         return 2
     if args.diagnostic_dir is not None and len(args.episodes) != 1:
         print("ERROR: Diagnostic mode accepts exactly one episode per run.", file=sys.stderr)
-        return 2
-    if provider == "spotisaver" and len(args.episodes) != 1:
-        print(
-            "ERROR: Spotisaver mode accepts exactly one episode per run. "
-            "Run it again for each additional episode.",
-            file=sys.stderr,
-        )
         return 2
     try:
         catalog = fetch_catalog()
