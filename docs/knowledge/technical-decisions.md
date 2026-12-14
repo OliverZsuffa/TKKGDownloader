@@ -34,9 +34,9 @@ Keep commands such as py tkkg.py 150 and py tkkg.py 1-10. Preserve range handlin
 
 Downloaded audio and temporary files stay outside version control. The downloader never uploads audio or user data to TKKGData.
 
-## 007. Spotisaver is an explicit one-episode browser provider
+## 007. Spotisaver is an explicit sequential episode browser provider
 
-Spotisaver is selected explicitly with --provider spotisaver. Playwright launches visible Chromium and uses the public album page and normal rendered download controls. Immediately after the page body becomes visible, the provider polls the actual `#downloadAllBtn` control every second for up to 120 seconds. It accepts only a visible, enabled button labelled `Download entire playlist` and clicks it directly without scrolling or waiting for the complete tracklist to appear in page text.
+Spotisaver is selected explicitly with --provider spotisaver. A requested episode range is processed sequentially in the exact order supplied, including descending ranges. Each episode completes its own browser download, import validation, merge, and finalization before the next episode starts. Never run multiple Spotisaver episode downloads concurrently. The optional diagnostic mode remains limited to one episode per invocation. Playwright launches Chromium and uses the public album page and normal rendered download controls. Immediately after the page body becomes visible, the provider polls the actual `#downloadAllBtn` control every second for up to 120 seconds. It accepts only a visible, enabled button labelled `Download entire playlist` and clicks it directly without scrolling or waiting for the complete tracklist to appear in page text.
 
 If the real button does not appear during the polling window, the provider logs selector diagnostics, page title, a bounded body text preview, and visible controls. Only after that timeout may it click `button.btn-playlist-download`, which is an intermediate scroll control, and poll for the real action for a further 15 seconds. If the album action remains unavailable, the provider may use normal visible individual-track controls sequentially.
 
