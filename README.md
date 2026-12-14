@@ -30,6 +30,14 @@ Use Spotisaver for one episode. Chromium runs in the background by default:
 
     py tkkg.py 150 --provider spotisaver
 
+Download a range sequentially with Spotisaver. The next episode starts only after the previous one has finished:
+
+    py tkkg.py 1-3 --provider spotisaver
+
+Descending ranges are supported too:
+
+    py tkkg.py 3-1 --provider spotisaver
+
 Show the browser window when troubleshooting:
 
     py tkkg.py 150 --provider spotisaver --show-browser
