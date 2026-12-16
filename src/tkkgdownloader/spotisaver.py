@@ -665,6 +665,7 @@ def _download_click(
     queue_reload_after_retries: int = 5,
     slot_confirmation_wait_ms: int = 5_000,
     retry_locator: Any | None = None,
+    zip_download_retries: int = 0,
 ) -> Path:
     """Submit a visible download request and retry only explicit queue rejections."""
     started = time.monotonic()
@@ -682,6 +683,7 @@ def _download_click(
     cdp = None
     cdp_available = False
     cdp_download_guid: str | None = None
+    cdp_browser_context_id: str | None = None
     cdp_download_started = False
     cdp_progress_seen = False
     cdp_transfer_state: dict[str, Any] = {
@@ -953,6 +955,7 @@ def _download_click(
                     browser_context_id = page_target.get("browserContextId") if page_target else None
                     if not browser_context_id:
                         raise RuntimeError("Could not identify the Chromium browser context for the Spotisaver page.")
+                    cdp_browser_context_id = browser_context_id
                     cdp.send("Browser.setDownloadBehavior", {
                         "behavior": "allow",
                         "downloadPath": str(target.resolve()),
@@ -1067,18 +1070,110 @@ def _download_click(
 
     try:
         if cdp_available and cdp_download_guid is not None:
-            _log(
-                "Chromium owns ZIP persistence. Waiting for completion with a "
-                "120-second byte-progress inactivity timeout.",
-                started,
-            )
-            _wait_for_cdp_download_completion(page, cdp_transfer_state)
-            _log(
-                "Chromium reported ZIP transfer completion. Waiting up to 30 seconds "
-                f"for the file to become non-empty and stable: {destination}",
-                started,
-            )
-            _wait_for_download_file(page, destination, timeout_seconds=30)
+            transfer_attempt = 1
+            while True:
+                _log(
+                    f"Waiting for Chromium ZIP transfer attempt {transfer_attempt} "
+                    "with a 120-second byte-progress inactivity timeout.",
+                    started,
+                )
+                try:
+                    _wait_for_cdp_download_completion(page, cdp_transfer_state)
+                except RuntimeError as exc:
+                    if cdp_transfer_state.get("state") != "canceled":
+                        raise
+                    received = int(cdp_transfer_state.get("received_bytes", 0) or 0)
+                    total = int(cdp_transfer_state.get("total_bytes", 0) or 0)
+                    _log(
+                        f"ZIP transfer attempt {transfer_attempt} canceled after "
+                        f"{_format_bytes(received)} of {_format_bytes(total)}; "
+                        f"configured retries={zip_download_retries}.",
+                        started,
+                    )
+                    if transfer_attempt > zip_download_retries:
+                        total_text = _format_bytes(total) if total else "unknown size"
+                        raise RuntimeError(
+                            "Chromium canceled the ZIP transfer after "
+                            f"{_format_bytes(received)} of {total_text}; "
+                            f"exhausted {zip_download_retries} configured retries."
+                        ) from exc
+                    if page.is_closed():
+                        raise RuntimeError(
+                            "Spotisaver page closed before the ZIP download could be retried."
+                        ) from exc
+                    retry_button = _find_zip_download_button(page)
+                    if retry_button is None or not retry_button.is_visible() or not retry_button.is_enabled():
+                        _log_visible_download_controls(page)
+                        raise RuntimeError(
+                            "Chromium canceled the ZIP transfer, but Spotisaver no longer exposes "
+                            "a visible enabled Download ZIP control. The playlist will not be restarted."
+                        ) from exc
+
+                    retry_number = transfer_attempt
+                    delay_seconds = min(5 * (2 ** (retry_number - 1)), 30)
+                    report_stage(
+                        f"ZIP transfer interrupted. Retrying existing archive "
+                        f"({retry_number}/{zip_download_retries}) in {delay_seconds}s...",
+                        "warning",
+                    )
+                    _log(
+                        f"Waiting {delay_seconds}s before ZIP retry {retry_number}/"
+                        f"{zip_download_retries}; playlist processing will not be repeated.",
+                        started,
+                    )
+                    page.wait_for_timeout(delay_seconds * 1000)
+
+                    next_attempt = transfer_attempt + 1
+                    attempt_dir = target / f".zip-download-attempt-{next_attempt}"
+                    attempt_dir.mkdir(parents=True, exist_ok=True)
+                    cdp.send("Browser.setDownloadBehavior", {
+                        "behavior": "allow",
+                        "downloadPath": str(attempt_dir.resolve()),
+                        "eventsEnabled": True,
+                        "browserContextId": cdp_browser_context_id,
+                    })
+                    cdp_download_guid = None
+                    cdp_transfer_state.update({
+                        "state": "pending",
+                        "received_bytes": 0,
+                        "total_bytes": None,
+                        "last_progress_at": time.monotonic(),
+                    })
+                    event_index = len(download_events)
+                    transfer_attempt = next_attempt
+                    _log(
+                        f"Retrying the existing ZIP archive, attempt {transfer_attempt}; "
+                        "clicking the verified Download ZIP control.",
+                        started,
+                    )
+                    retry_button.click()
+                    while len(download_events) <= event_index:
+                        if page.is_closed():
+                            raise RuntimeError(
+                                "Spotisaver page closed before the ZIP retry download event arrived."
+                            )
+                        page.wait_for_timeout(250)
+                    download = download_events[-1]
+                    suggested = Path(download.suggested_filename).name
+                    destination = attempt_dir / suggested
+                    _log(
+                        f"ZIP retry {transfer_attempt} browser event received: {suggested!r}.",
+                        started,
+                    )
+                    continue
+
+                _log(
+                    f"Chromium reported ZIP transfer attempt {transfer_attempt} complete. "
+                    f"Waiting up to 30 seconds for the file to become non-empty and stable: {destination}",
+                    started,
+                )
+                _wait_for_download_file(page, destination, timeout_seconds=30)
+                if transfer_attempt > 1:
+                    final_destination = target / destination.name
+                    destination.replace(final_destination)
+                    destination = final_destination
+                    _log(f"Completed retry archive moved into the download directory: {destination}", started)
+                break
         else:
             _log(f"Saving browser download through Playwright to: {destination}")
             try:
@@ -1225,6 +1320,7 @@ def download_from_spotisaver(
     mute_browser_audio: bool = True,
     queue_retry_interval_seconds: int = 25,
     queue_reload_after_retries: int = 5,
+    zip_download_retries: int = 3,
 ) -> list[Path]:
     """Download one album through the normal visible website interface."""
     try:
@@ -1324,6 +1420,7 @@ def download_from_spotisaver(
                         page, album_download, destination,
                         queue_retry_wait_ms=queue_retry_interval_seconds * 1000,
                         queue_reload_after_retries=queue_reload_after_retries,
+                        zip_download_retries=zip_download_retries,
                     )
                     _log(f"Album download workflow completed: {result.name}", workflow_started)
                     return [result]
@@ -1398,6 +1495,7 @@ def download_and_import(
     mute_browser_audio: bool = True,
     queue_retry_interval_seconds: int = 25,
     queue_reload_after_retries: int = 5,
+    zip_download_retries: int = 3,
 ) -> list[Path]:
     """Download, validate, and import an album while retaining per-run diagnostics."""
     global _ACTIVE_DIAGNOSTIC_LOGGER, _ACTIVE_PROGRESS_REPORTER
@@ -1424,6 +1522,7 @@ def download_and_import(
             mute_browser_audio=mute_browser_audio,
             queue_retry_interval_seconds=queue_retry_interval_seconds,
             queue_reload_after_retries=queue_reload_after_retries,
+            zip_download_retries=zip_download_retries,
         )
         if files and all(path.suffix.lower() == ".zip" for path in files):
             report_stage("Archive downloaded. Validating tracks...", "info")
