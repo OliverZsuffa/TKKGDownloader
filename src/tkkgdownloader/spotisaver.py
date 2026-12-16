@@ -1069,7 +1069,7 @@ def _download_click(
         raise
 
     try:
-        if cdp_available and cdp_download_guid is not None:
+        if cdp_available and cdp_download_guid is not None and zip_button_clicked:
             transfer_attempt = 1
             while True:
                 _log(
@@ -1174,6 +1174,9 @@ def _download_click(
                     destination = final_destination
                     _log(f"Completed retry archive moved into the download directory: {destination}", started)
                 break
+        elif cdp_available and cdp_download_guid is not None:
+            _wait_for_cdp_download_completion(page, cdp_transfer_state)
+            _wait_for_download_file(page, destination, timeout_seconds=30)
         else:
             _log(f"Saving browser download through Playwright to: {destination}")
             try:
