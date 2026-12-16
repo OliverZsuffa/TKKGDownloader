@@ -106,6 +106,7 @@ class ConfigurationTests(unittest.TestCase):
             "mute_browser_audio": False,
             "queue_retry_interval_seconds": 40,
             "queue_reload_after_retries": 7,
+            "zip_download_retries": 2,
         })
 
     def test_built_in_defaults_are_preserved(self):
