@@ -192,6 +192,14 @@ class SpotisaverCliTests(unittest.TestCase):
         args = build_parser().parse_args(["150", "--provider", "spotisaver"])
         self.assertEqual(args.provider, "spotisaver")
 
+    def test_zip_download_retries_can_be_overridden(self):
+        default_args = build_parser().parse_args(["150", "--provider", "spotisaver"])
+        custom_args = build_parser().parse_args([
+            "150", "--provider", "spotisaver", "--zip-download-retries", "0"
+        ])
+        self.assertIsNone(default_args.zip_download_retries)
+        self.assertEqual(custom_args.zip_download_retries, 0)
+
 
 class SpotisaverDiagnosticsTests(unittest.TestCase):
     def test_selector_diagnostic_reports_visibility_and_attributes(self):
