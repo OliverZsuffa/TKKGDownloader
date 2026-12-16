@@ -49,6 +49,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--show-browser", action="store_true", default=None, help="Show the Spotisaver Chromium window for this run.")
     parser.add_argument("--unmute-browser", action="store_true", default=None, help="Allow audio from the Spotisaver browser for this run.")
     parser.add_argument(
+        "--zip-download-retries", type=int, default=None,
+        help="Retries after Chromium cancels the final Spotisaver ZIP download (default: 3). Use 0 to disable.",
+    )
+    parser.add_argument(
         "--diagnostic-dir",
         type=Path,
         help="Preserve Spotisaver source files and build validated audio diagnostics in this new directory.",
@@ -71,7 +75,11 @@ def main() -> int:
     mute_browser_audio = settings["mute_browser_audio"]
     queue_retry_interval_seconds = settings["queue_retry_interval_seconds"]
     queue_reload_after_retries = settings["queue_reload_after_retries"]
+    zip_download_retries = settings["zip_download_retries"]
 
+    if zip_download_retries < 0:
+        print("ERROR: --zip-download-retries must be a non-negative integer.", file=sys.stderr)
+        return 2
     if args.diagnostic_dir is not None and provider != "spotisaver":
         print("ERROR: --diagnostic-dir requires --provider spotisaver.", file=sys.stderr)
         return 2
@@ -102,6 +110,7 @@ def main() -> int:
                         "mute_browser_audio": mute_browser_audio,
                         "queue_retry_interval_seconds": queue_retry_interval_seconds,
                         "queue_reload_after_retries": queue_reload_after_retries,
+                        "zip_download_retries": zip_download_retries,
                     }
                     if provider == "spotisaver"
                     else {}

@@ -24,7 +24,8 @@ class ConfigurationTests(unittest.TestCase):
                 'show_browser = true\n'
                 'mute_browser_audio = false\n'
                 'queue_retry_interval_seconds = 40\n'
-                'queue_reload_after_retries = 7\n',
+                'queue_reload_after_retries = 7\n'
+                'zip_download_retries = 2\n',
                 encoding="utf-8",
             )
             self.assertEqual(load_config(path), {
@@ -34,6 +35,7 @@ class ConfigurationTests(unittest.TestCase):
                 "mute_browser_audio": False,
                 "queue_retry_interval_seconds": 40,
                 "queue_reload_after_retries": 7,
+                "zip_download_retries": 2,
             })
 
     def test_rejects_malformed_toml(self):
@@ -51,6 +53,8 @@ class ConfigurationTests(unittest.TestCase):
             ('unknown_setting = true\n', "Unknown configuration key"),
             ('queue_retry_interval_seconds = 0\n', "positive integer"),
             ('queue_reload_after_retries = -1\n', "positive integer"),
+            ('zip_download_retries = -1\n', "non-negative integer"),
+            ('zip_download_retries = true\n', "non-negative integer"),
             ('queue_retry_interval_seconds = true\n', "positive integer"),
         )
         for content, message in cases:
@@ -66,12 +70,14 @@ class ConfigurationTests(unittest.TestCase):
             output_dir=Path("cli-output"),
             show_browser=True,
             unmute_browser=True,
+            zip_download_retries=1,
         )
         config = {
             "default_provider": "spotisaver",
             "output_dir": "config-output",
             "show_browser": False,
             "mute_browser_audio": True,
+            "zip_download_retries": 2,
         }
         self.assertEqual(resolve_settings(args, config), {
             "provider": "yt-dlp",
@@ -80,6 +86,7 @@ class ConfigurationTests(unittest.TestCase):
             "mute_browser_audio": False,
             "queue_retry_interval_seconds": 25,
             "queue_reload_after_retries": 5,
+            "zip_download_retries": 1,
         })
 
     def test_config_values_override_built_in_defaults(self):
@@ -91,6 +98,7 @@ class ConfigurationTests(unittest.TestCase):
             "mute_browser_audio": False,
             "queue_retry_interval_seconds": 40,
             "queue_reload_after_retries": 7,
+            "zip_download_retries": 2,
         }), {
             "provider": "spotisaver",
             "output_dir": Path("music"),
@@ -98,6 +106,7 @@ class ConfigurationTests(unittest.TestCase):
             "mute_browser_audio": False,
             "queue_retry_interval_seconds": 40,
             "queue_reload_after_retries": 7,
+            "zip_download_retries": 2,
         })
 
     def test_built_in_defaults_are_preserved(self):
@@ -109,6 +118,7 @@ class ConfigurationTests(unittest.TestCase):
             "mute_browser_audio": True,
             "queue_retry_interval_seconds": 25,
             "queue_reload_after_retries": 5,
+            "zip_download_retries": 3,
         })
 
     def test_windows_config_path(self):
