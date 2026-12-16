@@ -19,6 +19,7 @@ _ALLOWED_KEYS = {
     "mute_browser_audio",
     "queue_retry_interval_seconds",
     "queue_reload_after_retries",
+    "zip_download_retries",
 }
 
 
@@ -62,6 +63,10 @@ def load_config(path: Path | None = None) -> dict[str, Any]:
     for key in ("queue_retry_interval_seconds", "queue_reload_after_retries"):
         if key in values and (type(values[key]) is not int or values[key] <= 0):
             raise ConfigurationError(f"{key} must be a positive integer.")
+    if "zip_download_retries" in values and (
+        type(values["zip_download_retries"]) is not int or values["zip_download_retries"] < 0
+    ):
+        raise ConfigurationError("zip_download_retries must be a non-negative integer.")
 
     for key in ("show_browser", "mute_browser_audio"):
         if key in values and type(values[key]) is not bool:
@@ -87,4 +92,9 @@ def resolve_settings(args: Any, config: dict[str, Any]) -> dict[str, Any]:
         ),
         "queue_retry_interval_seconds": config.get("queue_retry_interval_seconds", 25),
         "queue_reload_after_retries": config.get("queue_reload_after_retries", 5),
+        "zip_download_retries": (
+            args.zip_download_retries
+            if getattr(args, "zip_download_retries", None) is not None
+            else config.get("zip_download_retries", 3)
+        ),
     }
