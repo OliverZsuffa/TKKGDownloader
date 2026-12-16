@@ -46,6 +46,7 @@ class EpisodeRangeTests(unittest.TestCase):
             "mute_browser_audio": True,
             "queue_retry_interval_seconds": 25,
             "queue_reload_after_retries": 5,
+            "zip_download_retries": 3,
         }
 
         with (
